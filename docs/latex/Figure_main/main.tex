@@ -1,0 +1,525 @@
+\documentclass[10pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[french,english]{babel}
+\shorthandoff{:}
+\usepackage[left=1.7cm,right=1.7cm,top=1.7cm,bottom=1.7cm]{geometry}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{graphicx}
+\usepackage{setspace}
+\usepackage{subcaption}
+\usepackage{caption}
+
+\usepackage{hyperref}
+\usepackage{cleveref}
+\crefname{table}{tableau}{tableaux}
+\Crefname{table}{Tableau}{Tableaux}
+
+\crefname{figure}{figure}{figures}
+\Crefname{figure}{Figure}{Figures}
+
+\crefname{equation}{équation}{équations}
+\Crefname{equation}{Équation}{Équations}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+\begin{titlepage}
+\begin{center}
+\textsc{\LARGE Projet de modélisation numérique en Python}
+\textsc{ }\\
+\textsc{ }\\
+\textsc{ }\\
+\textsc{ }\\
+{\huge\bfseries Dynamique moléculaire et thermodynamique à l'équilibre} \\
+% ----------------------------------------------------------------
+\vspace{1.5cm}
+
+% ----------------------------------------------------------------
+
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\linewidth]{UdL_Lyon1.jpg}
+    \label{fig:placeholder}
+\end{figure}
+
+\begin{minipage}[t]{0.4\textwidth}
+  \begin{flushleft} \large
+    \emph{Auteurs :}\\
+    Corentin MAARY\\
+    corentin.mary@etu.univ-lyon1.fr
+  \end{flushleft}
+\end{minipage}
+\begin{minipage}[t]{0.5\textwidth}
+  \begin{flushright} \large
+    \emph{Encadrant :} \\
+    \textsc{DAVID RODNEY}\\
+    david.rodney@univ-lyon1.fr
+    
+  \end{flushright}
+\end{minipage}
+
+\vfill
+Master Physique\\[14pt]
+Université Claude Bernard Lyon 1\\[14pt]
+Année académique 2025-26
+\end{center}
+\end{titlepage}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\newpage
+\setstretch{1.3}
+
+\begin{abstract}
+On présente une simulation de dynamique moléculaire d'un fluide monoatomique modélisé par un potentiel de Lennard-Jones tronqué et shifté, confiné dans une boîte cubique avec conditions aux limites périodiques. Les équations du mouvement sont intégrées par le schéma velocity-Verlet, un intégrateur symplectique d'ordre~2, tandis qu'un thermostat de Berendsen assure la thermalisation du système à une température contrôlée.
+
+Une fois l'équilibre atteint, la simulation se poursuit en ensemble microcanonique (NVE) pour explorer les propriétés thermodynamiques et structurales du fluide. On calcule la température, la pression via la formule du viriel, le facteur de compressibilité~$Z$, la fonction de distribution radiale~$g(r)$, le déplacement quadratique moyen (MSD) et le facteur de structure statique~$S(k)$. La validité de la simulation est attestée par la conservation de l'énergie totale et la conformité de la distribution des vitesses à la loi de Maxwell-Boltzmann.
+
+En faisant varier la température et la densité, on cartographie les régimes physiques du fluide de Lennard-Jones : gaz dilué, fluide corrélé, et fluide dense dominé par les répulsions. Ce travail montre qu'une modélisation microscopique relativement simple, assortie d'optimisations numériques (liste de voisins de Verlet, calcul vectorisé des forces), suffit à reproduire les propriétés macroscopiques d'un fluide, tout en mettant en lumière les limites liées à la taille finie du système et aux approximations employées.
+\end{abstract}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\setcounter{page}{0}
+\tableofcontents
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter*{Introduction}
+\addcontentsline{toc}{chapter}{Introduction}
+
+
+La physique statistique s'attache à comprendre comment les propriétés macroscopiques de la matière émergent des comportements de ses constituants microscopiques. Pour cela, les simulations numériques, et en particulier la dynamique moléculaire, offrent un moyen efficace de relier les lois régissant les particules aux grandeurs thermodynamiques qu'on peut observer.
+
+Concrètement, la dynamique moléculaire consiste à résoudre, de manière explicite, les équations du mouvement d'un ensemble de particules en interaction, ce qui permet de suivre leur évolution au fil du temps. Cette approche donne accès non seulement à des propriétés d'équilibre, telles que la température ou la pression, mais aussi à des informations plus fines sur la structure locale du fluide. Elle fait ainsi le pont entre une description microscopique, centrée sur les interactions interparticulaires, et une vision macroscopique, de type thermodynamique.
+
+Dans ce travail, nous nous intéressons à un fluide monoatomique modélisé par le potentiel de Lennard-Jones~\cite{allen} : un modèle simple, certes, mais qui reste particulièrement riche et pertinent pour l'étude des gaz réels. Ce potentiel combine deux effets essentiels : une répulsion forte à courte distance, liée au recouvrement des nuages électroniques, et une attraction plus faible à plus longue portée, due aux forces de dispersion. Ce modèle permet de reproduire qualitativement un grand nombre de comportements, notamment la coexistence de phases gaz, liquide, solide et les transitions qui les séparent.
+
+Pour simuler un système homogène à grande échelle, on place un ensemble de particules dans une boîte cubique tridimensionnelle, assortie de conditions périodiques~\cite{frenkel}. Ce choix évite les effets de bord en recréant un système infini par répétition. Les interactions sont alors calculées selon la convention de l'image minimale, ce qui garantit que chaque paire de particules interagit via la distance la plus courte compatible avec cette périodicité.
+
+L'objectif principal est de montrer, à partir d'une simulation microscopique, comment émergent des propriétés thermodynamiques à l'échelle macroscopique. Pour cela, on utilise un schéma d'intégration velocity-Verlet, reconnu pour sa capacité à bien conserver l'énergie~\cite{verlet}, couplé à un thermostat de Berendsen~\cite{berendsen}, qui facilite l'atteinte d'un équilibre thermique contrôlé. Une fois cet équilibre établi, la dynamique est poursuivie en ensemble microcanonique, ce qui permet d'analyser les propriétés du système sans biais.
+
+Au-delà de la caractérisation thermodynamique par la pression et le facteur de compressibilité, nous explorons la structure du fluide via la fonction de distribution radiale $g(r)$ et le facteur de structure $S(k)$, sa dynamique via le déplacement quadratique moyen, et son équation d'état en balayant une grille de densités et de températures. Ce travail illustre la capacité des simulations de dynamique moléculaire à reproduire et interpréter des phénomènes physiques fondamentaux, tout en mettant en lumière les choix numériques et leurs conséquences sur la qualité des résultats.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Modèle physique}
+
+L'objectif ici est de définir le cadre physique dans lequel s'inscrit notre simulation. On y décrit les interactions entre particules, les équations du mouvement, ainsi que les grandeurs thermodynamiques que nous extrairons de la dynamique microscopique. Ensemble, ces éléments forment le pont entre la description au niveau microscopique et les propriétés macroscopiques observables.
+
+On considère un système composé de $N$ particules classiques, identiques et de masse unitaire, évoluant dans une boîte cubique de volume $V = L^3$, avec des conditions périodiques aux limites. Toutes les grandeurs sont exprimées en unités réduites de Lennard-Jones : $\varepsilon = 1$, $\sigma = 1$, $m = 1$, $k_B = 1$.
+
+\section{Potentiel de Lennard-Jones}
+
+Les interactions interparticulaires sont modélisées via le potentiel de Lennard-Jones~\cite{allen}, qui s'écrit
+\[
+U(r) = 4\varepsilon \left[ \left( \frac{\sigma}{r} \right)^{12} - \left( \frac{\sigma}{r} \right)^6 \right].
+\]
+
+Ce potentiel comprend deux contributions distinctes. Le terme répulsif en $r^{-12}$, dominant à courte distance, modélise la répulsion de Pauli : le recouvrement des nuages électroniques engendre une barrière qui empêche toute interpénétration. Ce terme, bien qu'empirique, reproduit correctement la raideur du cœur dur observée dans les systèmes réels. Le terme attractif en $r^{-6}$ décrit les forces de dispersion de London, interactions de van der Waals induites par les fluctuations de dipôles instantanés. Le potentiel atteint son minimum à $r^* = 2^{1/6}\,\sigma \approx 1.122\,\sigma$, avec $U(r^*) = -\varepsilon$.
+
+La force qui en découle s'exprime comme
+\[
+\mathbf{F}(r) = -\frac{dU}{dr}\,\hat{\mathbf{r}} = \frac{24\varepsilon}{r}\left[2\left(\frac{\sigma}{r}\right)^{12} - \left(\frac{\sigma}{r}\right)^{6}\right]\hat{\mathbf{r}},
+\]
+répulsive pour $r < r^*$ et attractive au-delà. Par construction, la troisième loi de Newton est respectée : $\mathbf{F}_{ij} = -\mathbf{F}_{ji}$.
+
+\paragraph{Troncature et correction au cutoff.}\hfill\break
+Sans coupure, chaque particule interagirait avec toutes les autres, imposant un coût en $O(N^2)$. On tronque le potentiel à $r_c = 2.5\,\sigma$, au-delà duquel $U(r_c) \approx -0{,}016\,\varepsilon$ : moins de $2\,\%$ du minimum, contribution jugée négligeable.
+
+Cependant, la troncature brute introduit une discontinuité en $r_c$. Lorsqu'une paire de particules franchit ce seuil, l'énergie potentielle subit un saut, ce qui viole la conservation de l'énergie en ensemble microcanonique. On applique donc un décalage simultané du potentiel et de la force~\cite{allen} :
+\begin{align}
+U_{\mathrm{shift}}(r) &= U(r) - U(r_c), \quad r < r_c, \label{eq:Ushift}\\
+\mathbf{F}_{\mathrm{shift}}(r) &= \mathbf{F}(r) - F(r_c)\,\hat{\mathbf{r}}, \quad r < r_c, \label{eq:Fshift}
+\end{align}
+et zéro au-delà. Le décalage de la force, en plus de celui du potentiel, garantit la continuité de $\mathbf{F}$ en $r_c$, ce qui est indispensable pour une intégration temporelle stable. Le viriel est évalué de manière cohérente avec $\mathbf{F}_{\mathrm{shift}}$, assurant ainsi la cohérence thermodynamique entre énergie et pression.
+
+\section{Équations du mouvement}
+
+La dynamique du système repose sur les équations de Newton. Pour chaque particule $i$ :
+\[
+\frac{d^2 \mathbf{r}_i}{dt^2} = \mathbf{F}_i = \sum_{j \neq i} \mathbf{F}_{ij},
+\]
+où $\mathbf{F}_{ij} = - \nabla U(r_{ij})$ est la force exercée par la particule $j$ sur $i$. Ces équations sont intégrées numériquement via le schéma velocity-Verlet, détaillé au chapitre suivant.
+
+\section{Observables thermodynamiques}
+
+Les grandeurs macroscopiques du système s'obtiennent en analysant les variables à l'échelle microscopique. La température instantanée se déduit de l'énergie cinétique totale :
+\[
+T = \frac{2}{3N - 3} \sum_{i=1}^{N} \frac{1}{2} v_i^2.
+\]
+Le dénominateur $3N - 3$ (et non $3N$) corrige la contrainte $\sum_i \mathbf{v}_i = \mathbf{0}$ imposée à l'initialisation, qui supprime trois degrés de liberté. Pour $N = 500$, la correction est inférieure à $1\,\%$, mais elle reste physiquement nécessaire.
+
+La pression se calcule grâce à la formule du viriel~\cite{allen} :
+\[
+P = \rho T + \frac{1}{3V} \left\langle \sum_{i<j} \mathbf{F}_{ij} \cdot \mathbf{r}_{ij} \right\rangle,
+\]
+avec $\rho = N/V$. Le premier terme est la pression cinétique d'un gaz parfait; le second traduit la contribution des interactions. Pour un gaz idéal, le viriel s'annule et $P = \rho T$. Pour un fluide dense, les interactions répulsives ou attractives modulent significativement cette valeur.
+
+Le facteur de compressibilité, $Z = P/(\rho T)$, mesure l'écart au gaz parfait : $Z = 1$ pour un gaz idéal, $Z > 1$ lorsque les répulsions dominent, $Z < 1$ lorsque les attractions l'emportent.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Méthode numérique}
+
+Ce chapitre présente les choix numériques adoptés pour résoudre concrètement les équations du mouvement du système. L'idée est de transformer le modèle physique en un algorithme à la fois stable, efficace, et respectueux des propriétés thermodynamiques attendues.
+
+\section{Initialisation du système}
+
+\begin{table}[ht!]
+\centering
+\begin{tabular}{|l|c|l|}
+\hline
+Paramètre & Valeur & Description \\
+\hline
+$N$ & 500 & Nombre de particules \\
+$\rho$ & 0.6 & Densité réduite (simulation principale) \\
+$\Delta t$ & 0.0008 & Pas de temps \\
+$r_c$ & $2.5\,\sigma$ & Rayon de coupure \\
+$r_{\min}$ & $0.9\,\sigma$ & Distance minimale initiale \\
+$\tau_T$ & 0.1 & Constante de couplage Berendsen \\
+$T_{\mathrm{cible}}$ & 1.8 & Température cible \\
+$n_{\mathrm{therm}}$ & 2000 & Pas de thermalisation \\
+$n_{\mathrm{prod}}$ & 5000 & Pas de production \\
+\hline
+\end{tabular}
+\caption{Paramètres de la simulation principale (unités réduites LJ).}
+\label{tab:params}
+\end{table}
+Les paramètres de simulation sont rassemblés dans le \cref{tab:params}.
+Les positions initiales sont générées aléatoirement dans la boîte $[0,L]^3$, en imposant une distance minimale $r_{\min} = 0{,}9\,\sigma$ entre toutes les paires. En pratique, les particules sont placées séquentiellement : pour chaque candidate, on vérifie qu'elle n'est pas trop proche d'une particule déjà placée (en tenant compte des PBC). Ce seuil de $0{,}9\,\sigma$ évite la zone où le potentiel LJ diverge ($U \propto r^{-12}$), ce qui causerait des forces extrêmes dès le premier pas et une instabilité numérique immédiate.
+
+Les vitesses initiales sont tirées sur chaque composante selon une loi gaussienne $\mathcal{N}(0, \sqrt{T})$, conformément à la statistique de Maxwell-Boltzmann. On soustrait ensuite la vitesse moyenne pour annuler le momentum total :
+\[
+\mathbf{v}_i \leftarrow \mathbf{v}_i - \frac{1}{N} \sum_{j=1}^{N} \mathbf{v}_j,
+\]
+puis un facteur multiplicatif $\sqrt{T_{\mathrm{cible}}/T_{\mathrm{inst}}}$ ajuste l'amplitude pour imposer exactement la température souhaitée. L'annulation du momentum est physiquement nécessaire : sans elle, la boîte dériverait globalement, biaisant toutes les mesures.
+
+\section{Conditions aux limites périodiques}
+
+Pour simuler un milieu homogène sans effets de bord, on utilise des conditions aux limites périodiques (PBC)~\cite{frenkel}. La boîte $[0,L]^3$ est conceptuellement répliquée à l'infini dans les trois directions : toute particule sortant par un côté réapparaît par le côté opposé. Numériquement, cela revient à un simple modulo :
+\[
+\mathbf{r} \leftarrow \mathbf{r} \bmod L.
+\]
+
+Pour calculer la distance entre deux particules, on applique la convention de l'image minimale : on retient la plus courte séparation compatible avec la périodicité :
+\[
+\delta\mathbf{r} = \mathbf{r}_i - \mathbf{r}_j - L \cdot \mathrm{nint}\!\left( \frac{\mathbf{r}_i - \mathbf{r}_j}{L} \right),
+\]
+ce qui garantit $|\delta r_\alpha| \leq L/2$ pour chaque composante~\cite{allen}. Une contrainte physique importante en découle : pour que l'image minimale soit unique, il faut $r_c < L/2$. Avec $r_c = 2.5$ et $L = (N/\rho)^{1/3} \approx 9{,}4$ pour la simulation principale ($\rho = 0.6$), on vérifie $L/2 \approx 4{,}7 > r_c$ : la condition est satisfaite pour toutes les densités explorées.
+
+Sans PBC, pour $N = 500$ et $\rho = 0.6$, on estime qu'environ 40\,\% des particules seraient en surface. La simulation ne représenterait alors plus un milieu volumique, mais un agrégat fini. Les PBC éliminent cet artefact et permettent de simuler un système véritablement homogène.
+
+\section{Calcul des forces et optimisations numériques}
+
+Le calcul des forces est le cœur de la simulation, aussi bien du point de vue physique que numérique. Trois optimisations sont mises en œuvre.
+
+\paragraph{Liste de voisins de Verlet}\hfill\break
+Initialement chaque particule interagissait potentiellement avec les $N - 1$ autres : le coût est en $O(N^2)$ par pas de temps. La liste de voisins, introduite par Verlet~\cite{verlet}, réduit considérablement ce coût. Pour chaque particule $i$, on maintient la liste des indices $j$ tels que $r_{ij} < r_c + \delta_{\mathrm{skin}}$, avec $\delta_{\mathrm{skin}} = 0{,}3\,\sigma$. Ce buffer, appelé \textit{skin}, inclut des paires légèrement au-delà du cutoff. Tant que les déplacements cumulés n'excèdent pas $\delta_{\mathrm{skin}}/2$, aucune nouvelle paire ne peut entrer dans la zone d'interaction sans figurer dans la liste. En pratique, on la reconstruit tous les 5~pas, fréquence suffisante pour que les déplacements restent bien inférieurs à $\delta_{\mathrm{skin}}/2$.
+
+Ce procédé ramène le calcul des forces à $O(N \cdot \bar{k})$, où $\bar{k}$ est le nombre moyen de voisins, bien inférieur à $N$. Pour $\rho = 0{,}6$, on trouve $\bar{k} \approx 8$, ce qui représente un gain d'un facteur $\sim 60$ par rapport au calcul brut. La reconstruction de la liste, elle, reste en $O(N^2)$ mais n'intervient qu'un pas sur cinq.
+
+\paragraph{Calcul vectorisé.}\hfill\break
+L'implémentation exploite la vectorisation offerte par NumPy. Au lieu de boucler en Python sur chaque paire, on extrait toutes les paires uniques $(i < j)$ de la liste de voisins dans deux tableaux d'indices, puis on calcule simultanément l'ensemble des vecteurs de séparation, les distances, et les forces.
+
+Un point subtil mérite attention : lorsqu'on accumule les forces, une particule $i$ peut apparaître dans plusieurs paires. L'opérateur standard \texttt{+=} de NumPy n'additionne que la dernière valeur écrite pour un indice donné, ce qui produit des résultats faux. On utilise à la place \texttt{np.add.at}~\cite{allen}, qui effectue une accumulation correcte même lorsque des indices se répètent. La troisième loi de Newton est exploitée : chaque paire n'est traitée qu'une fois, et les contributions $+\mathbf{F}$ et $-\mathbf{F}$ sont réparties sur les deux particules. Une vérification systématique confirme que $\|\sum_i \mathbf{F}_i\| \sim 10^{-13}$ : le principe d'action-réaction est respecté à la précision machine.
+
+\paragraph{Potentiel et force shiftés.}\hfill\break
+Le potentiel et la force sont décalés conformément aux équations~\eqref{eq:Ushift} et~\eqref{eq:Fshift}. Le viriel, nécessaire au calcul de la pression, est accumulé de manière cohérente avec la force shiftée lors du même passage sur les paires :
+\[
+W = \frac{1}{3}\sum_{i<j} \mathbf{F}_{\mathrm{shift},\,ij} \cdot \mathbf{r}_{ij},
+\]
+puis $P = \rho T + W/V$. Cette accumulation conjointe énergie-viriel-forces en une seule passe garantit la cohérence thermodynamique.
+
+\section{Intégration temporelle}
+
+Pour intégrer numériquement les équations du mouvement, on utilise l'algorithme de Verlet-vitesse~\cite{verlet}. À chaque pas $\Delta t$, on met à jour les positions :
+\begin{equation}
+\mathbf{r}_i(t+\Delta t) = \mathbf{r}_i(t) + \mathbf{v}_i(t)\,\Delta t + \frac{1}{2}\mathbf{a}_i(t)\,\Delta t^2,
+\end{equation}
+où l'accélération $\mathbf{a}_i(t)$ correspond à la force $\mathbf{F}_i(t)$, puisque la masse est unitaire. On applique ensuite les PBC, puis on recalcule les forces aux nouvelles positions. Les vitesses sont ajustées en deux demi-pas :
+\begin{equation}
+\mathbf{v}_i(t+\Delta t) = \mathbf{v}_i(t) + \frac{1}{2}\bigl[\mathbf{a}_i(t) + \mathbf{a}_i(t+\Delta t)\bigr]\Delta t.
+\end{equation}
+
+Ce schéma est symplectique : il préserve exactement le volume dans l'espace des phases, conformément au théorème de Liouville~\cite{frenkel}. Concrètement, cela signifie qu'il conserve un hamiltonien modifié (\textit{shadow Hamiltonian}) qui oscille autour de la valeur exacte sans dériver. C'est cette propriété qui rend le Verlet-vitesse particulièrement adapté à l'ensemble microcanonique : l'énergie ne subit aucun drift systématique, même sur de longs temps, contrairement à des intégrateurs non symplectiques (Euler, Runge-Kutta) qui introduisent une dérive progressive.
+
+Le pas de temps $\Delta t = 0{,}0008$ est choisi bien en dessous de la limite de stabilité $\Delta t_{\max} \approx 0{,}025$, estimée à partir de la période d'oscillation autour du minimum de $U$ : $T_{\min} \approx 2\pi\sqrt{m/k}$ avec $k \approx 57\,\varepsilon/\sigma^2$. Ce choix conservatif assure la stabilité dans tous les régimes de densité explorés.
+
+\section{Thermostat de Berendsen}
+
+Avant de procéder aux mesures, il faut amener le système à l'équilibre thermique. On utilise pour cela le thermostat de Berendsen~\cite{berendsen}, qui ajuste les vitesses à chaque pas en appliquant un facteur de rescaling :
+\begin{equation}
+\lambda = \sqrt{1 + \frac{\Delta t}{\tau_T}\left(\frac{T_{\mathrm{cible}}}{T_{\mathrm{inst}}} - 1\right)}, \qquad \mathbf{v}_i \leftarrow \lambda\,\mathbf{v}_i.
+\end{equation}
+
+Ce mécanisme de couplage faible à un bain thermique produit une relaxation exponentielle de la température avec une constante de temps $\tau_T$. Avec $\tau_T = 0{,}1$ en unités LJ, le système converge en quelques centaines de pas.
+
+Cela dit, il faut garder en tête que ce thermostat ne produit pas un vrai ensemble canonique. Comme l'ont montré Lemak et Balabaev~\cite{lemak}, il sous-estime les fluctuations d'énergie cinétique par rapport à la distribution NVT exacte. Alors, on ne l'utilise que pendant la phase de thermalisation. Pour $\tau_T \to 0$, le rescaling devient brutal ($T_{\mathrm{inst}} = T_{\mathrm{cible}}$ à chaque pas) et peut déstabiliser l'intégration; pour $\tau_T \to \infty$, le couplage disparaît.
+
+Une fois l'équilibre atteint (après 2000~pas dans notre cas), le thermostat est coupé et la dynamique se poursuit en NVE (ensemble microcanonique). C'est sur cette phase de production que toutes les mesures sont réalisées, garantissant des observables non biaisées et le respect des lois de conservation.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Résultats physiques}
+\renewcommand{\thetable}{\arabic{table}}
+\renewcommand{\thefigure}{\arabic{figure}}
+
+Ce chapitre rassemble les résultats\footnote{Nous avons fait varier les densités, permettant d'explorer différents régimes physiques.
+Ainsi, les comportements observés (gaz, fluide dense, liquide) doivent être interprétés en tenant compte de ce paramètre et pas seulement de la température.} essentiels issus de nos simulations. Pour cartographier le diagramme de phase, on balaie trois densités $\rho \in \{0{,}3;\; 0{,}6;\; 0{,}85\}$ et cinq températures $T \in \{0{,}7;\; 1{,}0;\; 1{,}3;\; 1{,}6;\; 2{,}0\}$, soit quinze conditions thermodynamiques distinctes.
+
+
+\section{Thermalisation et conservation de l'énergie}
+
+La phase de thermalisation amène le système de sa configuration initiale vers l'équilibre thermique visé. Dans la simulation principale ($\rho = 0{,}6$, $T_{\mathrm{cible}} = 1{,}8$), la température converge vers sa valeur cible après environ 1700~pas, confirmant l'efficacité du couplage de Berendsen.
+
+En dynamique libre (NVE), la dérive de l'énergie totale constitue le test le plus sévère de la qualité de l'intégration. On mesure un drift relatif de l'ordre de $5 \times 10^{-4}$ sur l'ensemble de la production : une conservation quasi parfaite qui valide à la fois le pas de temps choisi et la cohérence de l'implémentation. La somme totale des forces reste par ailleurs nulle à la précision numérique près ($\|\sum_i \mathbf{F}_i\| \sim 10^{-13}$), confirmant le respect du principe d'action-réaction.
+
+\begin{figure}[ht!]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{energies.png}
+        \caption{Énergies cinétique, potentielle et totale en production NVE. La quasi-constance de $E_{\mathrm{tot}}$ atteste la qualité de l'intégration.}
+        \label{fig:energies}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{maxwell.png}
+        \caption{Distribution des normes de vitesse simulées comparée à la loi de Maxwell-Boltzmann. L'accord confirme l'atteinte de l'équilibre.}
+        \label{fig:maxwell}
+    \end{minipage}
+\end{figure}
+
+
+\section{Fonction de distribution radiale}
+
+La fonction de distribution radiale, notée $g(r)$, constitue une fenêtre privilégiée sur l'organisation microscopique du fluide. Elle renseigne sur la probabilité relative de trouver une particule à une distance $r$ d'une autre, normalisée par la densité d'un gaz homogène~\cite{allen} :
+\[
+g(r) = \frac{\rho(r)}{\rho_0}.
+\]
+
+On la calcule par histogramme des distances entre paires uniques $(i < j)$, normalisé par le volume de la coquille sphérique $4\pi r^2 \, dr$ et par le nombre de particules. Un facteur~2 apparaît dans la normalisation : on ne parcourt que les $N(N-1)/2$ paires $i < j$, alors que la formule standard de $g(r)$ suppose que chaque particule voit ses $N-1$ voisins dans les deux sens. Sans cette correction, toutes les amplitudes de $g(r)$ seraient divisées par deux, ce qui fausserait l'identification des phases.
+
+\begin{figure}[ht!]
+    \centering
+    \includegraphics[width=0.55\linewidth]{gr_rho0.60.png}
+    \caption{Fonction de distribution radiale pour $\rho = 0{,}6$ à différentes températures. Le premier pic, centré vers $r \approx 1{,}1\,\sigma$, correspond au voisinage du minimum du potentiel LJ.}
+    \label{fig:gr}
+\end{figure}
+
+Les observations (\cref{fig:gr}) sont nettes. À très courte distance, $g(r)$ s'effondre vers zéro : reflet direct du cœur répulsif intense du potentiel de Lennard-Jones, les particules ne peuvent simplement pas se chevaucher. Ensuite, un premier pic distinct se dessine vers $r \approx 1{,}1\,\sigma$, à proximité du minimum du potentiel ($r^* \approx 1{,}12\,\sigma$), révélant une structuration locale. Cette position reste remarquablement stable quelle que soit la température : ce sont les forces interparticulaires, et non l'agitation thermique, qui fixent la géométrie du premier shell de voisins. Au-delà, $g(r)$ rejoint rapidement l'unité, traduisant l'absence d'ordre à longue portée.
+
+Cela dit, la température module l'intensité de cet ordre. Quand elle diminue, les pics deviennent plus hauts et plus étroits : signature d'une structuration locale renforcée. À l'inverse, en chauffant, cette organisation s'estompe progressivement, jusqu'à évoquer un gaz quasi idéal.
+
+\subsection{Influence de la densité sur la structure du fluide}
+
+\begin{table}[ht!]
+\centering
+\begin{tabular}{|c|c|c|c|}
+\hline
+$T$ & $\rho = 0.3$ & $\rho = 0.6$ & $\rho = 0.85$ \\
+\hline
+0.7  & 2.73 & 2.53 & 3.01 \\
+1.0  & 2.25 & 2.22 & 2.76 \\
+1.3  & 1.99 & 2.10 & 2.65 \\
+1.6  & 1.79 & 2.03 & 2.51 \\
+2.0  & 1.61 & 1.91 & 2.41 \\
+\hline
+\end{tabular}
+\caption{Amplitude du premier pic de $g(r)$ en fonction de la température et de la densité.}
+\label{tab:gr_pics}
+\end{table}
+
+Le \cref{tab:gr_pics} confirme que la densité est le paramètre déterminant dans l'organisation du fluide. À forte densité ($\rho = 0{,}85$), le pic atteint $g_{\max} \approx 3{,}0$ à basse température, traduisant un empilement local marqué avec en moyenne $\sim 12$ voisins dans un rayon de $1{,}5\,\sigma$. À densité intermédiaire ($\rho = 0{,}6$), une structuration modérée apparaît ($g_{\max} \approx 2{,}0$--$2{,}5$), signe d'un fluide dense mais encore désordonné. Enfin, à faible densité ($\rho = 0{,}3$), le pic diminue avec la température jusqu'à $g_{\max} \approx 1{,}6$ à $T = 2{,}0$, indiquant un comportement se rapprochant du gaz dilué.
+
+On note aussi que la position du pic se décale légèrement vers de plus petites distances quand la densité augmente (de $r \approx 1{,}11\,\sigma$ pour $\rho = 0{,}3$ à $r \approx 1{,}05\,\sigma$ pour $\rho = 0{,}85$), conséquence de la compression du premier shell de voisins.
+
+Ces observations révèlent que la densité agit comme le moteur principal de la structuration :
+\begin{itemize}
+    \item à faible densité : corrélations modérées, comportement de gaz réel,
+    \item à densité intermédiaire : apparition d'un ordre local de type fluide dense,
+    \item à forte densité : structuration marquée, empilement quasi-cristallin.
+\end{itemize}
+
+
+\section{Équation d'état : pression et facteur de compressibilité}
+
+La pression, extraite via le viriel, et le facteur de compressibilité $Z = P/(\rho T)$ permettent de caractériser les régimes thermodynamiques. Le \cref{tab:thermo} rassemble les résultats pour les quinze conditions simulées.
+
+\begin{table}[ht!]
+\centering
+\begin{tabular}{|c|c|c|c|c|}
+\hline
+$\rho$ & $T_{\mathrm{moy}}$ & $P$ & $Z$ & Régime \\
+\hline
+0.30 & 0.805 & $-0.016$ & $-0.065$ & Gaz froid (attractions) \\
+0.30 & 1.059 & 0.122    & 0.384    & Gaz réel attractif \\
+0.30 & 1.338 & 0.273    & 0.680    & Gaz non idéal \\
+0.30 & 1.648 & 0.420    & 0.850    & Gaz quasi idéal \\
+0.30 & 1.993 & 0.598    & 1.000    & Gaz parfait \\
+\hline
+0.60 & 0.740 & $-0.315$ & $-0.708$ & Instabilité (attraction forte) \\
+0.60 & 1.017 & 0.178    & 0.293    & Gaz attractif \\
+0.60 & 1.312 & 0.844    & 1.071    & Fluide (transition) \\
+0.60 & 1.591 & 1.462    & 1.532    & Fluide répulsif \\
+0.60 & 1.974 & 2.164    & 1.827    & Fluide dense \\
+\hline
+0.85 & 0.703 & 1.106    & 1.851    & Fluide dense \\
+0.85 & 1.018 & 2.959    & 3.421    & Fluide très dense \\
+0.85 & 1.308 & 4.676    & 4.205    & Type sphères dures \\
+0.85 & 1.594 & 6.096    & 4.499    & Type sphères dures \\
+0.85 & 2.020 & 8.119    & 4.729    & Type sphères dures \\
+\hline
+\end{tabular}
+\caption{Pression, facteur de compressibilité et identification du régime pour chaque condition $(\rho, T)$ simulée.}
+\label{tab:thermo}
+\end{table}
+
+\subsection{Comportement à densité constante}
+
+Considérons d'abord le régime de faible densité, $\rho = 0{,}3$. Le système s'apparente globalement à un gaz dilué (\cref{tab:thermo}). À basse température, les forces attractives du potentiel LJ dominent : $Z$ est négatif ou très inférieur à 1. En montant en température, l'agitation thermique s'impose peu à peu, et $Z$ remonte progressivement. Fait remarquable, à $T \approx 2{,}0$, on obtient $Z = 1{,}000$ : le système se comporte exactement comme un gaz parfait, les interactions attractives étant parfaitement compensées par les répulsions résiduelles.
+
+À densité intermédiaire ($\rho = 0{,}6$), le jeu des interactions se complexifie. À basse température ($T = 0{,}74$), $Z \approx -0{,}7$ : pression négative, signe d'une instabilité thermodynamique évoquant une possible condensation. En augmentant la température, $Z$ croise la barre de l'unité vers $T \approx 1{,}3$, puis grimpe jusqu'à $Z \approx 1{,}8$ à haute température. Le fluide adopte alors un comportement dominé par les répulsions.
+
+Enfin, à haute densité ($\rho = 0{,}85$), le régime répulsif prévaut sans contestation. Le facteur de compressibilité s'inscrit entre $Z \approx 1{,}9$ et $Z \approx 4{,}7$ : un empilement serré des particules où la température n'a qu'un effet modérateur sur une structure dominée par la densité.
+
+\begin{figure}[ht!]
+    \centering
+    \includegraphics[width=0.55\linewidth]{Z_vs_T.png}
+    \caption{Facteur de compressibilité $Z$ en fonction de la température pour les trois densités étudiées. La ligne $Z = 1$ correspond au gaz parfait.}
+    \label{fig:Z}
+\end{figure}
+
+\subsection{Lien avec la structure microscopique}
+
+Le facteur de compressibilité ne se limite pas à une mesure macroscopique : il reflète directement l'organisation microscopique. À $\rho = 0{,}85$ et $T = 0{,}7$, le premier pic de $g(r)$ atteint 3{,}01 et le nombre moyen de voisins dans un rayon de $1{,}5\,\sigma$ est de $\sim 12$, rappelant la coordinence d'un cristal cubique faces centrées. Ce haut degré de structuration se répercute dans un $Z$ élevé. À l'inverse, à $\rho = 0{,}3$, les corrélations faibles ($g_{\max} \approx 1{,}6$--$2{,}7$) et le nombre limité de voisins ($\sim 4$--$5{,}6$) laissent le comportement quasi idéal dominer.
+
+On observe ainsi un lien fondamental : la dynamique microscopique module directement les grandeurs macroscopiques, incarnant la passerelle entre mécanique statistique et thermodynamique.
+
+
+\section{Distribution des vitesses}
+
+Pour vérifier que le système a bien atteint un équilibre thermique cohérent, on confronte la distribution des vitesses simulées à la loi classique de Maxwell-Boltzmann~\cite{frenkel} :
+\begin{equation}
+f(v) = 4\pi v^2 \left(\frac{1}{2\pi T}\right)^{3/2} \exp\!\left(-\frac{v^2}{2T}\right).
+\end{equation}
+
+L'accord est remarquable (\cref{fig:maxwell}). Cette concordance confirme deux choses : le système s'est bien stabilisé dans un état d'équilibre, et l'échantillonnage statistique respecte les préceptes fondamentaux de la mécanique statistique. Ce test, simple en apparence, constitue une pierre angulaire pour valider la qualité globale de la simulation.
+
+
+\section{Déplacement quadratique moyen}
+
+Le déplacement quadratique moyen (MSD) mesure la mobilité des particules au cours du temps :
+\[
+\mathrm{MSD}(t) = \left\langle |\mathbf{r}(t) - \mathbf{r}(0)|^2 \right\rangle.
+\]
+
+En régime diffusif, on s'attend à $\mathrm{MSD}(t) \sim 6Dt$ en trois dimensions, où $D$ est le coefficient de diffusion (relation d'Einstein)~\cite{allen}. Cette observable est une sonde puissante pour discriminer les phases : croissance linéaire pour un gaz ou un liquide (diffusion normale), saturation pour un solide (particules piégées autour de positions d'équilibre).
+
+\paragraph{Correction des conditions périodiques.}\hfill\break
+Un point délicat surgit avec les PBC. Les coordonnées en boîte sont repliées dans $[0,L)$ par le modulo. Quand une particule traverse une frontière (par exemple de $x \approx L$ vers $x \approx 0$), sa coordonnée fait un saut de $\sim L$. Si l'on calcule naïvement $\mathbf{r}(t) - \mathbf{r}(0)$, ce saut artificiel se retrouve dans le MSD. Concrètement, une particule ayant physiquement parcouru $0{,}2\,\sigma$ se verrait attribuer un déplacement de $\sim L \approx 9{,}4\,\sigma$, soit une erreur d'un facteur $\sim 2000$ sur le terme en $r^2$.
+
+La correction consiste à accumuler le déplacement réel pas à pas, en appliquant l'image minimale à chaque incrément élémentaire~\cite{frenkel} :
+\[
+\delta\mathbf{r}(t) = \mathbf{r}(t) - \mathbf{r}(t - \Delta t) - L\cdot\mathrm{nint}\!\left(\frac{\mathbf{r}(t) - \mathbf{r}(t-\Delta t)}{L}\right).
+\]
+
+À chaque pas, le déplacement élémentaire $|\delta\mathbf{r}| \approx \Delta t \cdot v \sim 0{,}002\,\sigma$ est très inférieur à $L/2$: l'image minimale identifie sans ambiguïté le vrai déplacement. La position dépliée est alors $\mathbf{r}_{\mathrm{unwrap}}(t) = \sum_{t'} \delta\mathbf{r}(t')$, et le MSD s'évalue directement à partir de ces coordonnées, sans artefact.
+
+\begin{figure}[ht!]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{msd.png}
+        \caption{Déplacement quadratique moyen corrigé des artefacts PBC. La pente en régime linéaire donne accès au coefficient de diffusion $D$.}
+        \label{fig:msd}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{structure_factor.png}
+        \caption{Facteur de structure statique $S(k)$ pour la simulation principale ($\rho = 0{,}6$, $T = 1{,}8$).}
+        \label{fig:sk}
+    \end{minipage}
+\end{figure}
+
+
+\section{Facteur de structure statique}
+
+Le facteur de structure statique $S(k)$ constitue, en un sens, la transformée de Fourier de $g(r)$~\cite{allen}. Il révèle l'ordre structural en espace réciproque :
+\[
+S(k) = \frac{1}{N}\sum_{i,j} \cos(k \cdot r_{ij}).
+\]
+
+L'interprétation en est directe. Un solide cristallin présenterait des pics de Bragg étroits à des vecteurs d'onde caractéristiques du réseau. Un liquide montre un pic principal large, reflet d'une longueur de corrélation finie, puis $S(k) \to 1$ aux grands $k$. Un gaz idéal donnerait $S(k) \approx 1$ pour tout $k$, absence totale de corrélations spatiales.
+
+Le facteur de structure mesuré dans notre simulation (\cref{fig:sk}) complète l'analyse de $g(r)$ en offrant une signature spectrale de la structure du fluide. À $\rho = 0{,}6$ et $T = 1{,}8$, le pic principal confirme l'existence de corrélations à courte portée sans ordre cristallin, cohérent avec un fluide dans un état supercritique.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Discussion}
+
+Les résultats obtenus dressent un tableau cohérent reliant la structure microscopique du fluide à ses propriétés thermodynamiques, tout en révélant les limites inhérentes aux méthodes numériques employées. L'étude croisée de la fonction de distribution radiale, de la pression, du facteur de compressibilité, du MSD et du facteur de structure dévoile une évolution progressive entre plusieurs régimes physiques, sous l'influence conjointe de la température et de la densité.
+
+\section{Interprétation physique des résultats}
+
+À faible densité, le système se rapproche d'un gaz réel faiblement corrélé. Ce n'est pas un simple gaz parfait : les interactions attractives du potentiel de Lennard-Jones jouent encore un rôle notable, comme en témoigne un facteur de compressibilité inférieur à un, signe tangible de cette attraction qui réduit la pression effective par rapport au modèle idéal. La température agit ici comme un levier : à mesure qu'elle augmente, l'agitation thermique prend le dessus, et $Z$ tend vers l'unité. Le fait d'atteindre $Z = 1{,}000$ exactement à $\rho = 0{,}3$ et $T \approx 2{,}0$ illustre cette compensation remarquable entre contributions cinétique et potentielle. Le MSD confirme dans ce régime une diffusion rapide, linéaire en $t$, compatible avec un comportement gazeux.
+
+En densité intermédiaire, une autre physionomie émerge. Les corrélations spatiales se renforcent, ce qui se manifeste par une hausse sensible de $g_{\max}$ et du facteur de compressibilité. Les forces répulsives à courte portée dominent, engendrant une pression plus élevée que celle du gaz parfait. Le fluide prend alors une allure proche d'un liquide désordonné : un ordre local significatif existe, mais il ne s'étend pas à grande distance. Le facteur de structure confirme cette image avec un pic large mais unique, sans la fine structure caractéristique d'un cristal.
+
+À haute densité ($\rho = 0{,}85$), l'empilement serré des particules impose un régime dominé par les répulsions. Avec $\bar{k} \approx 12$ voisins dans un rayon de $1{,}5\,\sigma$, la structure locale rappelle la coordinence d'un cristal CFC, et $Z$ atteint des valeurs de l'ordre de 4--5, typiques d'un fluide de sphères dures. Le $S(k)$ de ce régime montrerait un pic principal encore plus marqué, reflétant la forte structuration locale.
+
+On peut noter que cette cohérence entre microscopie et thermodynamique se lit clairement dans la fonction de distribution radiale. Quand les corrélations s'accentuent, l'ordre local s'intensifie, et la contribution répulsive au viriel s'accroît, ce qui se répercute directement sur la pression et le facteur de compressibilité. À l'inverse, un affaiblissement des corrélations laisse l'attraction dominer, et la pression diminue. Voilà un lien fondamental : la dynamique microscopique module sans détour les grandeurs macroscopiques.
+
+\section{Limites numériques et perspectives}
+
+La validité physique des simulations ne repose pas que sur une interprétation qualitative. La conservation de l'énergie en NVE ($< 0{,}1\,\%$ de drift) et la conformité des distributions de vitesses à la loi de Maxwell-Boltzmann témoignent d'un équilibre thermodynamique bien atteint. La correction du MSD par dépliement pas à pas des trajectoires élimine les artefacts liés aux PBC, et la normalisation rigoureuse de $g(r)$ (facteur~2 pour les paires uniques) assure des amplitudes physiquement cohérentes. Ces points, en apparence techniques, se sont avérés critiques pour la qualité des résultats.
+
+Cela dit, plusieurs limites viennent nuancer l'interprétation. Le nombre relativement restreint de particules ($N = 500$) génère des fluctuations statistiques marquées, notamment pour la pression. Le coût computationnel, malgré la liste de voisins et la vectorisation, reste un frein pour une exploration plus fine de l'espace des phases, surtout dans une implémentation Python. Des simulations plus longues et un plus grand nombre de particules amélioreraient la convergence des observables, en particulier le coefficient de diffusion extrait du MSD.
+
+La durée limitée des simulations est aussi une source d'incertitude. Si les tendances générales sont claires, certaines grandeurs, comme le facteur de compressibilité à haute densité, gagneraient à être observées sur des échelles temporelles plus longues pour assurer une convergence complète.
+Précisons également que l’absence de phase solide dans nos simulations s’explique par les conditions explorées. Les densités considérées ($\rho \leq 0.85$) restent inférieures au domaine de stabilité cristalline (structure FCC, $\rho \approx 0.96$). De plus, les temps de simulation sont insuffisants pour permettre une nucléation spontanée, processus rare et lent.
+Les observables structurales confirment cette interprétation : le premier pic de la fonction de distribution radiale reste modéré ($g_{\max} \sim 3$), bien en dessous des valeurs caractéristiques d’un cristal, et le déplacement quadratique moyen ne présente pas de plateau, indiquant l’absence de localisation des particules.
+L’exploration d’un état solide nécessiterait des densités plus élevées ainsi que des conditions initiales ordonnées (par exemple un réseau FCC), ce qui dépasse le cadre de cette étude.
+
+Enfin, l'emploi d'un potentiel de Lennard-Jones tronqué à $r_c = 2{,}5\,\sigma$ constitue une approximation. Bien que le décalage du potentiel et de la force assure la continuité en $r_c$, les interactions à longue portée sont négligées. Des corrections analytiques~\cite{allen} pourraient affiner les valeurs de pression et d'énergie. Quant au thermostat de Berendsen, sa simplicité a un prix : il ne produit pas les fluctuations canoniques exactes~\cite{lemak}. Des alternatives comme Nosé-Hoover généreraient un vrai ensemble NVT, si l'on souhaitait mesurer des propriétés d'équilibre directement pendant la thermalisation.
+
+Au bout du compte, malgré ces contraintes, la dynamique moléculaire classique révèle sa capacité à restituer avec cohérence l'émergence des propriétés thermodynamiques à partir des forces microscopiques. La transition progressive entre gaz réel, fluide corrélé et fluide dominé par les répulsions illustre bien le rôle central de la compétition entre agitation thermique et interactions interparticulaires.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter*{Conclusions}
+\addcontentsline{toc}{chapter}{Conclusions}
+
+Ce travail a exploré, par le biais de la dynamique moléculaire, les propriétés d'un fluide régi par le potentiel de Lennard-Jones, révélant comment les grandeurs thermodynamiques émergent des interactions élémentaires entre particules. En combinant l'examen de la fonction de distribution radiale, de la pression, du facteur de compressibilité, du déplacement quadratique moyen et du facteur de structure, la simulation restitue fidèlement les régimes physiques attendus : depuis un gaz réel faiblement corrélé jusqu'à un fluide dense où dominent les forces répulsives.
+
+L'exploration systématique de trois densités et cinq températures a permis de cartographier les transitions entre ces régimes, illustrant concrètement que l'organisation spatiale à l'échelle microscopique détermine les caractéristiques macroscopiques, un principe au cœur de la mécanique statistique.
+
+Sur le plan numérique, les optimisations mises en œuvre (liste de voisins de Verlet, calcul vectorisé, corrections de troncature du potentiel et de la force) ont permis de mener des simulations de 500~particules avec une conservation de l'énergie remarquable. La correction du MSD pour les conditions périodiques et la normalisation rigoureuse de $g(r)$ se sont révélées indispensables pour obtenir des résultats physiquement corrects : un rappel que la rigueur algorithmique conditionne autant la qualité des résultats que le modèle physique lui-même.
+
+Ce travail illustre pleinement la double exigence de la modélisation numérique en physique statistique : comprendre les phénomènes physiques tout en maîtrisant les subtilités des méthodes de calcul qui les révèlent.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\clearpage
+\addcontentsline{toc}{chapter}{Bibliographie}
+
+\bibliographystyle{unsrt}
+\bibliography{biblio}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\end{document}
+  

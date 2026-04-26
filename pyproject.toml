@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mdlj"
+version = "1.0.0"
+description = "Molecular dynamics of a Lennard-Jones fluid in 3D (NVE/NVT, velocity-Verlet, Berendsen)"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Corentin Mary" }]
+requires-python = ">=3.10"
+keywords = ["molecular dynamics", "lennard-jones", "physics", "simulation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+    "numpy>=1.24",
+    "matplotlib>=3.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "pytest-cov", "ruff"]
+
+[project.scripts]
+mdlj-run = "mdlj._cli:run_main_entry"
+mdlj-phase-diagram = "mdlj._cli:run_phase_diagram_entry"
+
+[project.urls]
+Repository = "https://github.com/CorentinMary/DynamiqueMoleculaire"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
